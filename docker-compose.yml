@@ -1,0 +1,140 @@
+version: '3'
+
+services:
+  # BROKER
+  zookeeper:
+    image: confluentinc/cp-zookeeper:${CONFLUENT_VERSION}
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION}
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  # STORAGE
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION}
+    environment:
+      - discovery.type=single-node
+      - "ES_JAVA_OPTS=-Xms${ES_MEMORY} -Xmx${ES_MEMORY}"
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+
+  influxdb:
+    image: influxdb:${INFLUX_VERSION}
+    ports:
+      - "8086:8086"
+    environment:
+      - INFLUXDB_DB=crypto_db
+      - INFLUXDB_ADMIN_USER=${INFLUX_USER}
+      - INFLUXDB_ADMIN_PASSWORD=${INFLUX_PASSWORD}
+    volumes:
+      - influxdata:/var/lib/influxdb
+      
+  # PROCESSING
+  spark-master:
+    image: bitnamilegacy/spark:${SPARK_VERSION}
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_RPC_ENCRYPTION_ENABLED=no
+      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
+      - SPARK_SSL_ENABLED=no
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+
+  spark-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=${SPARK_WORKER_MEM}
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_SSL_ENABLED=no
+    depends_on:
+      - spark-master
+
+  # VISUALIZATION
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    depends_on:
+      - elasticsearch
+      - influxdb
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    environment:
+      - INFLUX_USER=${INFLUX_USER}
+      - INFLUX_PASSWORD=${INFLUX_PASSWORD}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+
+  # PRODUCERS
+  reddit-producer:
+    build:
+      context: .
+      dockerfile: Dockerfile.producers
+    command: python src/producers/reddit_rss_producer.py
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_SERVER: "kafka:29092"
+
+  crypto-poller:
+    build:
+      context: .
+      dockerfile: Dockerfile.producers
+    command: python src/producers/coingecko_poller.py
+    depends_on:
+      - influxdb
+    env_file:
+      - .env
+    environment:
+      INFLUX_HOST: "influxdb"
+
+  # DEV ENVIRONMENT
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.jupyter
+    container_name: jupyter-driver
+    ports:
+      - "8888:8888"
+      - "4040:4040"
+    volumes:
+      - ./src:/home/jovyan/work
+      - ./src/requirements.txt:/tmp/requirements.txt
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token='resacera'
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - SPARK_DRIVER_HOST=jupyter-driver
+      - SPARK_DRIVER_BIND_ADDRESS=0.0.0.0
+      - JUPYTER_TOKEN=resacera
+    env_file:
+      - .env
+    networks:
+      - default
+
+volumes:
+  esdata:
+  influxdata:
+  grafanadata:

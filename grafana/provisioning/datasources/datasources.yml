@@ -1,0 +1,29 @@
+apiVersion: 1
+
+datasources:
+  - name: Influx-Crypto
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    database: crypto_db
+    user: ${INFLUX_USER}
+    secureJsonData:
+      password: ${INFLUX_PASSWORD}
+      basicAuthPassword: ${INFLUX_PASSWORD}
+    basicAuth: true
+    basicAuthUser: ${INFLUX_USER}
+    isDefault: true
+    jsonData:
+      httpMode: GET
+
+  - name: Elastic-Reddit
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: crypto_sentiment
+    jsonData:
+      index: crypto_sentiment_v3
+      timeField: event_time
+      esVersion: 7.10.0
+      timeInterval: 1m
+      #interval: Daily

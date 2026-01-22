@@ -1,0 +1,25 @@
+# Use the same base as your worker to ensure Python 3.9 matching
+FROM bitnamilegacy/spark:3.3.2
+
+USER root
+
+# Install system tools needed for building Python packages (if any)
+# Clean APT cache and force fresh package metadata to avoid Debian
+RUN apt-get clean && rm -rf /var/lib/apt/lists/* /var/cache/apt/* \
+    && apt-get update --fix-missing \
+    && apt-get install -y --no-install-recommends gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# installing python (3.9)
+COPY src/requirements.txt /tmp/requirements.txt
+RUN pip install jupyterlab
+RUN pip install -r /tmp/requirements.txt
+
+# creating working directory for notebooks
+WORKDIR /opt/bitnami/spark/work
+
+# Expose the Jupyter port
+EXPOSE 8888
+
+# Default fallback command
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]

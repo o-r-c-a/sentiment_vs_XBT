@@ -1,0 +1,19 @@
+# Data Ingestion
+feedparser==6.0.10
+kafka-python==2.0.2
+pycoingecko==3.1.0
+
+# Storage Drivers
+influxdb==5.3.1
+elasticsearch==7.13.4
+
+# NLP & Processing
+vaderSentiment==3.3.2
+pyspark==3.3.2
+pandas==2.0.0
+lxml==4.9.2
+numpy<2.0.0
+
+# Configuration
+python-dotenv==1.0.0
+requests==2.31.0

@@ -1,0 +1,10 @@
+FROM bitnamilegacy/spark:3.3.2
+
+USER root
+
+COPY src/requirements.txt /tmp/requirements.txt
+
+# install python dependencies for worker since "bitnamilegacy/spark" does not contain it
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+USER 1001

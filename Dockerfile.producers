@@ -1,0 +1,16 @@
+# Dockerfile.producers
+FROM python:3.9-slim
+
+WORKDIR /app
+
+# Copy requirements and install dependencies
+COPY src/requirements.txt .
+RUN pip install --default-timeout=1000 --no-cache-dir -r requirements.txt
+
+# Copy the source code
+COPY src/ /app/src/
+
+# Set Python path so imports work
+ENV PYTHONPATH="${PYTHONPATH}:/app/src"
+
+CMD ["python", "src/producers/coingecko_poller.py"]
